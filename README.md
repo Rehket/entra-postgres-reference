@@ -36,7 +36,7 @@ resource group, a custom role in it, two Entra groups and an app registration wi
 cp config.example.env config.env   # set GITHUB_REPO for the CI identity, or leave it blank
 ./deploy.py up                     # infra, image (built in the registry), SQL
 ./deploy.py verify                 # sign in as you, as the readers group, and call the service
-./deploy.py github                 # repository variables for the CI workflow (IDs, not secrets)
+./deploy.py github                 # settings for the CI workflow (IDs; two stored as secrets so logs mask them)
 ./deploy.py down                   # resource group AND the tenant-level Entra objects
 ```
 

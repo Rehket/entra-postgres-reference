@@ -1,0 +1,11 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: uv
+    directory: /app
+    schedule:
+      interval: weekly
+# deploy.py's inline script dependencies (PEP 723) aren't scanned by Dependabot.

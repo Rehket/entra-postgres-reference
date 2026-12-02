@@ -243,17 +243,27 @@ def status(cfg: dict[str, str]) -> None:
 
 
 def github(cfg: dict[str, str]) -> None:
-    """Repository variables for .github/workflows/connect.yml. IDs, not secrets."""
+    """Settings for .github/workflows/connect.yml.
+
+    None of them is a credential. The tenant and subscription IDs are environment secrets only so
+    that GitHub masks them: azure/login prints its inputs, and run logs are public on a public
+    repository. Variables are never masked.
+    """
     repo = cfg.get("GITHUB_REPO") or sys.exit("set GITHUB_REPO in config.env")
+    env = cfg["GITHUB_ENVIRONMENT"]
     o = outputs(cfg)
-    values = {"AZURE_CLIENT_ID": o["ciIdentityClientId"], "AZURE_TENANT_ID": o["tenantId"],
-              "AZURE_SUBSCRIPTION_ID": run(["az", "account", "show", "--query", "id", "-o", "tsv"]),
-              "PG_RESOURCE_GROUP": cfg["RESOURCE_GROUP"], "PG_SERVER": o["serverName"],
-              "PG_HOST": o["serverFqdn"], "PG_DATABASE": o["database"], "PG_USER": o["ciIdentityName"]}
-    run(["gh", "api", "-X", "PUT", f"repos/{repo}/environments/{cfg['GITHUB_ENVIRONMENT']}"])
-    for k, v in values.items():
+    variables = {"AZURE_CLIENT_ID": o["ciIdentityClientId"],
+                 "PG_RESOURCE_GROUP": cfg["RESOURCE_GROUP"], "PG_SERVER": o["serverName"],
+                 "PG_HOST": o["serverFqdn"], "PG_DATABASE": o["database"], "PG_USER": o["ciIdentityName"]}
+    masked = {"AZURE_TENANT_ID": o["tenantId"],
+              "AZURE_SUBSCRIPTION_ID": run(["az", "account", "show", "--query", "id", "-o", "tsv"])}
+    run(["gh", "api", "-X", "PUT", f"repos/{repo}/environments/{env}"])
+    for k, v in variables.items():
         run(["gh", "variable", "set", k, "-R", repo, "-b", v])
         print(f"  {k}={v}")
+    for k, v in masked.items():
+        run(["gh", "secret", "set", k, "-R", repo, "--env", env, "-b", v])
+        print(f"  {k} (secret in environment {env})")
 
 
 def down(cfg: dict[str, str], yes: bool) -> None:
