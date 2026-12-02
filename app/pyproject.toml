@@ -1,0 +1,20 @@
+[project]
+name = "postgres-entra-demo"
+version = "0.1.0"
+description = "Postgres sign-in as a managed identity (connection pool) and as the signed-in person (on-behalf-of), no secrets"
+requires-python = ">=3.13"
+dependencies = [
+    "azure-identity>=1.25",
+    "azure-postgresql-auth[psycopg3]>=1.1",
+    "datastar-py>=1.0.3,<2",
+    "itsdangerous>=2.2",
+    "msal>=1.34",
+    "psycopg[binary]>=3.2",
+    "psycopg-pool>=3.2",
+    "starlette>=1.0",
+    "uvicorn>=0.54",
+]
+
+[tool.uv]
+# Only resolve releases at least three days old.
+exclude-newer = "3 days"

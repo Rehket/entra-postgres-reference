@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local config and generated state (no secrets are written, but these are per-deployment)
+config.env
+.state/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

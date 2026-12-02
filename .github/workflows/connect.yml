@@ -1,0 +1,71 @@
+# Sign in to Postgres from GitHub Actions as a managed identity, with no secret.
+#
+# 1. azure/login exchanges the job's GitHub OIDC token for an Entra token for id-<prefix>-ci, through
+#    the federated credential on that identity (its subject names this repository's
+#    `postgres-demo` environment, so only jobs in that environment can use it).
+# 2. GitHub-hosted runners have no fixed address, so the job opens a firewall rule for its own IP
+#    and always removes it. The identity's only Azure permission is managing firewall rules on this
+#    one server (infra/main.bicep, "PostgreSQL firewall rule operator").
+# 3. psql signs in as the identity's role, with an Entra token as the password.
+#
+# The values below are repository variables, not secrets: `./deploy.py github` sets them.
+name: connect
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # lets azure/login request the job's GitHub OIDC token
+
+concurrency:
+  group: postgres-firewall
+  cancel-in-progress: false
+
+jobs:
+  connect:
+    runs-on: ubuntu-24.04
+    environment: postgres-demo   # must match the federated credential's subject
+    timeout-minutes: 10
+    env:
+      PGHOST: ${{ vars.PG_HOST }}
+      PGDATABASE: ${{ vars.PG_DATABASE }}
+      PGUSER: ${{ vars.PG_USER }}
+      PGSSLMODE: require
+    steps:
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Open the firewall for this runner
+        id: firewall
+        run: |
+          ip=$(curl -fsS --retry 3 https://api.ipify.org)
+          rule="github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "rule=$rule" >> "$GITHUB_OUTPUT"
+          az postgres flexible-server firewall-rule create -g "${{ vars.PG_RESOURCE_GROUP }}" \
+            -s "${{ vars.PG_SERVER }}" -n "$rule" --start-ip-address "$ip" --end-ip-address "$ip" -o none
+
+      - name: Sign in as the CI identity
+        run: |
+          PGPASSWORD=$(az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv)
+          echo "::add-mask::$PGPASSWORD"
+          export PGPASSWORD
+          # A new firewall rule can take a few minutes to apply.
+          for _ in $(seq 1 18); do
+            if psql -v ON_ERROR_STOP=1 -X \
+                 -c "select current_user, session_user" \
+                 -c "select count(*) as notes_visible from notes"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+
+      - name: Close the firewall rule
+        if: always() && steps.firewall.outputs.rule != ''
+        run: |
+          az postgres flexible-server firewall-rule delete -g "${{ vars.PG_RESOURCE_GROUP }}" \
+            -s "${{ vars.PG_SERVER }}" -n "${{ steps.firewall.outputs.rule }}" --yes -o none
