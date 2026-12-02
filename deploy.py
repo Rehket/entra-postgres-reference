@@ -236,7 +236,7 @@ def status(cfg: dict[str, str]) -> None:
     print("administrators:", [a["principalName"] for a in az_json(
         ["postgres", "flexible-server", "microsoft-entra-admin", "list", "-g", rg, "-s", name])])
     print("firewall:", [f"{r['name']} {r['startIpAddress']}" for r in az_json(
-        ["postgres", "flexible-server", "firewall-rule", "list", "-g", rg, "-n", name])])
+        ["postgres", "flexible-server", "firewall-rule", "list", "-g", rg, "-s", name])])
     with connect(o, o["adminGroupName"], "postgres") as conn:
         for r in conn.execute("select rolname, principaltype, isadmin, ismfa from pgaadauth_list_principals(false)"):
             print("role:", r)
