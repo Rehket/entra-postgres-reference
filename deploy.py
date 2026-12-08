@@ -277,13 +277,17 @@ def down(cfg: dict[str, str], yes: bool) -> None:
         log(f"deleting {path}")
         run(["az", "rest", "--method", "delete", "--url", f"https://graph.microsoft.com/v1.0/{path}"], check=False)
     scope = f"/subscriptions/{run(['az', 'account', 'show', '--query', 'id', '-o', 'tsv'])}/resourceGroups/{rg}"
-    for a in az_json(["role", "assignment", "list", "-g", rg, "--query", "[?roleDefinitionName!=null]"], check=False) or []:
-        if a["roleDefinitionName"].startswith("PostgreSQL firewall rule operator"):
-            run(["az", "role", "assignment", "delete", "--ids", a["id"]], check=False)
+    # The assignment is on the server, not the resource group, so `-g` alone wouldn't list it.
+    # A role with an assignment left can't be deleted, and it outlives the resource group.
+    for a in az_json(["role", "assignment", "list", "--all", "--query", "[?roleDefinitionName!=null]"], check=False) or []:
+        if a["roleDefinitionName"].startswith("PostgreSQL firewall rule operator") and \
+                a["scope"].lower().startswith(scope.lower()):
+            log(f"deleting role assignment on {a['scope'].rsplit('/', 1)[-1]}")
+            run(["az", "role", "assignment", "delete", "--ids", a["id"]])
     for d in az_json(["role", "definition", "list", "--custom-role-only", "true", "--scope", scope], check=False) or []:
         if d["roleName"].startswith("PostgreSQL firewall rule operator"):
             log(f"deleting custom role {d['roleName']}")
-            run(["az", "role", "definition", "delete", "--name", d["name"], "--scope", scope], check=False)
+            run(["az", "role", "definition", "delete", "--name", d["name"], "--scope", scope])
     log(f"deleting resource group {rg} (runs in the background)")
     run(["az", "group", "delete", "-n", rg, "--yes", "--no-wait"])
 
